@@ -271,6 +271,15 @@ func (w *mainWindow) paletteCommands() []paletteCommand {
 
 	out = append(out, w.harvestToolbarCommands(category, represented)...)
 	out = append(out, w.railCommands()...)
+	for _, session := range w.operationSessions {
+		out = append(out, paletteCommand{
+			Entry: command.Entry{
+				Command: command.Command{ID: "session." + session.page, Title: "Session › " + operationSessionLabel(session), Category: "Sessions", Keywords: []string{"terminal", "shell", "exec"}},
+				Section: command.SectionGoTo,
+			},
+			run: func() { w.reopenOperationSession(session) },
+		})
+	}
 	return out
 }
 

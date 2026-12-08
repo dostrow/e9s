@@ -107,8 +107,8 @@ func (w *mainWindow) setPaneZoom(target paneZoomTarget, level int) {
 	w.applyZoomClass(widget, current, level)
 	if target == zoomWorkspace {
 		w.workspaceZoom = level
-		if w.terminal != nil {
-			w.terminal.SetFontScale(float64(level) / 100)
+		for _, session := range w.operationSessions {
+			session.terminal.SetFontScale(float64(level) / 100)
 		}
 	} else {
 		w.browserZoom = level

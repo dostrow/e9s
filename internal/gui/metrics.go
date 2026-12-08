@@ -585,7 +585,7 @@ func (w *mainWindow) loadECSMetrics(foreground bool) {
 		}
 		w.finishRequestResult(ctx, generation, err, success, opening, foreground, func() {
 			if w.showingTerminal {
-				w.closeTerminalNow(false)
+				w.hideOperationSession()
 			}
 			if w.logCancel != nil && w.showingLogs {
 				w.logCancel()

@@ -297,16 +297,9 @@ func (w *mainWindow) openEC2Session() {
 	go func() {
 		launch, err := w.options.EC2.PrepareSession(ctx, instanceID, detail.State)
 		w.finishEC2Request(ctx, generation, err, "Session Manager connected to "+displayName, false, func() {
-			if err := w.terminal.Spawn(launch.Executable, launch.Args); err != nil {
-				w.setStatus(err.Error(), true)
-				return
-			}
-			w.showingLogs = false
-			w.showingMetrics = false
-			w.showingTerminal = true
-			w.terminalDescription = "Session Manager for " + displayName + " (" + instanceID + ")"
-			w.terminalTitle.SetLabel("Session Manager — " + displayName + " — " + instanceID)
-			w.detailStack.SetVisibleChildName("terminal")
+			w.startOperationSession("Session Manager for "+displayName+" ("+instanceID+")",
+				"Session Manager — "+displayName+" — "+instanceID,
+				func(terminal *vteTerminal) error { return terminal.Spawn(launch.Executable, launch.Args) })
 		})
 	}()
 }

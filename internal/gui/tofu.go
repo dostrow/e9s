@@ -563,54 +563,56 @@ func (w *mainWindow) runTofuApply(workspace config.TofuDirEntry) {
 }
 
 func (w *mainWindow) startTofuTerminalCommand(workspace config.TofuDirEntry, operation string, command tofu.Command, apply bool) {
-	if w.terminal == nil || w.tofuActionPending {
+	if w.tofuActionPending {
 		return
 	}
-	if err := w.terminal.Spawn(command.Executable, command.Args); err != nil {
-		w.setStatus(err.Error(), true)
+	session := w.startOperationSession(operation+" for "+workspace.Name, operation+" — "+workspace.Name,
+		func(terminal *vteTerminal) error { return terminal.Spawn(command.Executable, command.Args) })
+	if session == nil {
 		return
 	}
-	w.tofuTerminalGeneration++
-	generation := w.tofuTerminalGeneration
+	w.tofuTerminalSession = session
 	w.tofuActionPending = true
 	w.spinner.Start()
 	w.setWorkspaceBusy(operation+" is running…", true)
 	w.setStatus(operation+" is running for "+workspace.Name+"…", false)
 	w.updateActionSensitivity()
-	w.showingLogs = false
-	w.showingMetrics = false
-	w.showingTerminal = true
-	w.terminalDescription = operation + " for " + workspace.Name
-	w.terminalTitle.SetLabel(operation + " — " + workspace.Name)
+	finish := func() {
+		w.tofuTerminalSession = nil
+		w.tofuActionPending = false
+		w.spinner.Stop()
+		w.setWorkspaceBusy("", false)
+	}
 	succeeded := false
-	w.terminalOnClose = func() {
-		if succeeded {
+	session.onClose = func() {
+		if w.tofuTerminalSession == session {
+			finish()
+		} else if succeeded && moduleForPage(w.currentPage) == moduleTofu {
 			w.loadTofuResources(workspace)
 			return
 		}
 		w.updateActionSensitivity()
 	}
-	w.detailStack.SetVisibleChildName("terminal")
 	glib.TimeoutAdd(200, func() bool {
-		if generation != w.tofuTerminalGeneration || !w.showingTerminal {
+		if session.closed {
 			return false
 		}
-		if w.terminal.Running() {
+		if session.terminal.Running() {
 			return true
 		}
-		status := w.terminal.ExitStatus()
-		w.tofuActionPending = false
-		w.spinner.Stop()
-		w.setWorkspaceBusy("", false)
+		status := session.terminal.ExitStatus()
+		if w.tofuTerminalSession == session {
+			finish()
+		}
 		succeeded = status == 0
 		if succeeded {
 			if apply {
 				w.discardTofuPlan()
 			}
-			w.terminalTitle.SetLabel(operation + " completed — " + workspace.Name)
-			w.setStatus(operation+" completed for "+workspace.Name+"; close the terminal to refresh state", false)
+			session.title.SetLabel(operation + " completed — " + workspace.Name)
+			w.setStatus(operation+" completed for "+workspace.Name+"; disconnect the terminal to refresh state", false)
 		} else {
-			w.terminalTitle.SetLabel(operation + " failed — " + workspace.Name)
+			session.title.SetLabel(operation + " failed — " + workspace.Name)
 			w.setStatus(fmt.Sprintf("%s failed for %s (status %d)", operation, workspace.Name, status), true)
 		}
 		w.updateActionSensitivity()
