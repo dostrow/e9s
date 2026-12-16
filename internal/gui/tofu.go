@@ -562,6 +562,52 @@ func (w *mainWindow) runTofuApply(workspace config.TofuDirEntry) {
 	}()
 }
 
+func (w *mainWindow) promptTofuForceUnlock() {
+	workspace, found := w.currentTofuWorkspace()
+	if !found || w.options.Tofu == nil || w.tofuActionPending {
+		return
+	}
+	dialog := gtk.NewDialogWithFlags("Force unlock OpenTofu state", &w.window.Window, gtk.DialogModal)
+	dialog.SetDestroyWithParent(true)
+	content := dialog.ContentArea()
+	content.SetSpacing(8)
+	content.SetMarginTop(16)
+	content.SetMarginBottom(16)
+	content.SetMarginStart(16)
+	content.SetMarginEnd(16)
+	label := gtk.NewLabel("Remove the state lock for " + workspace.Name + ".\n\nOnly do this when no other plan or apply is running. Unlocking state that another process is writing can corrupt it.")
+	label.SetXAlign(0)
+	label.SetWrap(true)
+	entry := gtk.NewEntry()
+	entry.SetPlaceholderText("Lock ID (shown in the \"Lock Info\" of the lock error)")
+	entry.SetText(tofu.LockIDFromError(w.lastError))
+	entry.SetActivatesDefault(true)
+	content.Append(label)
+	content.Append(entry)
+	dialog.AddButton("Cancel", int(gtk.ResponseCancel))
+	gtk.BaseWidget(dialog.AddButton("Force unlock", int(gtk.ResponseOK))).AddCSSClass("destructive-action")
+	dialog.ConnectResponse(func(response int) {
+		lockID := strings.TrimSpace(entry.Text())
+		dialog.Destroy()
+		if response == int(gtk.ResponseOK) && lockID != "" {
+			w.runTofuForceUnlock(workspace, lockID)
+		}
+	})
+	dialog.Present()
+}
+
+func (w *mainWindow) runTofuForceUnlock(workspace config.TofuDirEntry, lockID string) {
+	w.tofuActionPending = true
+	w.updateActionSensitivity()
+	ctx, generation := w.startRequest("Force unlocking " + workspace.Name + "…")
+	go func() {
+		output, err := w.options.Tofu.ForceUnlock(ctx, workspace.Dir, lockID)
+		w.finishTofuAction(ctx, generation, err, "Removed state lock "+lockID+" from "+workspace.Name, func() {
+			w.setDetail(formatTofuOperationOutput("FORCE UNLOCK COMPLETED", workspace, output), detailTofuWorkspace)
+		})
+	}()
+}
+
 func (w *mainWindow) startTofuTerminalCommand(workspace config.TofuDirEntry, operation string, command tofu.Command, apply bool) {
 	if w.tofuActionPending {
 		return

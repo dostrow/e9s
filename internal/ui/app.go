@@ -332,6 +332,7 @@ type App struct {
 	runTaskForm              RunTaskFormModel
 	tofuDir                  string
 	tofuPlanFile             string
+	tofuUnlockID             string
 	r53EditZoneID            string
 	r53EditRecord            *model.Route53Record
 	r53EditOriginal          *model.Route53Record
@@ -1543,6 +1544,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.loading = false
 		return a, nil
 
+	case tofuUnlockDoneMsg:
+		a.flashMessage = msg.message
+		a.flashExpiry = time.Now().Add(5 * time.Second)
+		a.loading = false
+		return a, nil
+
 	// --- RDS messages ---
 	case rdsInstancesLoadedMsg:
 		a.rdsInstancesView = a.rdsInstancesView.SetInstances(msg.instances)
@@ -1872,6 +1879,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a.runTofuInit()
 		case ConfirmTofuApply:
 			return a.runTofuApply()
+		case ConfirmTofuUnlock:
+			return a.runTofuForceUnlock()
 		case ConfirmCostRefresh:
 			a.loading = true
 			return a, a.loadCostExplorer(true)
@@ -1963,6 +1972,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		case InputTofuSaveName:
 			return a.doSaveTofuDir(msg.Value)
+		case InputTofuUnlockID:
+			return a.confirmTofuForceUnlock(msg.Value)
 		case InputLogSearchGroupsSave:
 			return a.doSaveLogSearchGroups(msg.Value)
 		case InputLogSaveName:
@@ -2762,6 +2773,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a.confirmTofuApply()
 			case a.kb.RunInit:
 				return a.confirmTofuInit()
+			case a.kb.Unlock:
+				return a.promptTofuForceUnlock()
 			case a.kb.Save:
 				return a.saveTofuDir()
 			}
@@ -2769,6 +2782,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch k {
 			case a.kb.RunApply:
 				return a.confirmTofuApply()
+			case a.kb.Unlock:
+				return a.promptTofuForceUnlock()
 			}
 		case viewECRImages:
 			switch k {

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -169,6 +170,39 @@ func (a App) confirmTofuInit() (App, tea.Cmd) {
 	a.confirm = NewConfirm(ConfirmTofuInit,
 		fmt.Sprintf("Run init in %s? This may update providers, modules, and the dependency lock file.", a.tofuDir))
 	return a, nil
+}
+
+func (a App) promptTofuForceUnlock() (App, tea.Cmd) {
+	lockID := ""
+	if a.err != nil {
+		lockID = tofu.LockIDFromError(a.err.Error())
+	}
+	a.input = NewInput(InputTofuUnlockID, "Lock ID to force unlock (from the lock error's Lock Info)", lockID)
+	return a, nil
+}
+
+func (a App) confirmTofuForceUnlock(lockID string) (App, tea.Cmd) {
+	a.tofuUnlockID = strings.TrimSpace(lockID)
+	if a.tofuUnlockID == "" {
+		return a, nil
+	}
+	a.confirm = NewConfirm(ConfirmTofuUnlock, fmt.Sprintf(
+		"Force unlock state lock %s in %s? Only do this if no other plan or apply is running; unlocking active state can corrupt it.",
+		a.tofuUnlockID, a.tofuDir))
+	return a, nil
+}
+
+func (a App) runTofuForceUnlock() (App, tea.Cmd) {
+	dir, lockID := a.tofuDir, a.tofuUnlockID
+	a.loading = true
+	ctx := a.ctx
+	tofuService := a.tofu
+	return a, func() tea.Msg {
+		if _, err := tofuService.ForceUnlock(ctx, dir, lockID); err != nil {
+			return errMsg{err}
+		}
+		return tofuUnlockDoneMsg{"Removed state lock " + lockID}
+	}
 }
 
 func (a App) saveTofuDir() (App, tea.Cmd) {

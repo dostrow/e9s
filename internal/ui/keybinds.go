@@ -111,6 +111,7 @@ type KeyBindings struct {
 	RunPlan  string
 	RunApply string
 	RunInit  string
+	Unlock   string
 
 	// Shared
 	Save         string // W — save/bookmark
@@ -229,6 +230,7 @@ func NewKeyBindings() KeyBindings {
 		RunPlan:  "p",
 		RunApply: "a",
 		RunInit:  "i",
+		Unlock:   "U",
 
 		// Shared
 		Save:         "W",
@@ -434,6 +436,8 @@ func (kb *KeyBindings) ApplyOverrides(overrides map[string]string) {
 			kb.RunApply = key
 		case "run_init":
 			kb.RunInit = key
+		case "force_unlock":
+			kb.Unlock = key
 
 		// Shared
 		case "save":

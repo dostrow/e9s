@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -364,6 +365,25 @@ func (r *Runner) ApplyContext(ctx context.Context, planFile string) (string, err
 		return "", fmt.Errorf("a reviewed plan file is required for non-interactive apply")
 	}
 	return r.runContext(ctx, "apply", "-no-color", "-input=false", planFile)
+}
+
+// ForceUnlockContext removes a state lock left behind by a crashed or killed run.
+func (r *Runner) ForceUnlockContext(ctx context.Context, lockID string) (string, error) {
+	lockID = strings.TrimSpace(lockID)
+	if lockID == "" || strings.HasPrefix(lockID, "-") || strings.ContainsAny(lockID, " \t\r\n") {
+		return "", fmt.Errorf("a valid lock ID is required")
+	}
+	return r.runContext(ctx, "force-unlock", "-force", lockID)
+}
+
+var lockIDPattern = regexp.MustCompile(`Lock Info:\s+ID:\s+(\S+)`)
+
+// LockIDFromError extracts the lock ID from a "state locked" error, or "".
+func LockIDFromError(message string) string {
+	if match := lockIDPattern.FindStringSubmatch(message); match != nil {
+		return match[1]
+	}
+	return ""
 }
 
 func (r *Runner) runContext(ctx context.Context, args ...string) (string, error) {

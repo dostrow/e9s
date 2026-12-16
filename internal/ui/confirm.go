@@ -37,6 +37,7 @@ const (
 	ConfirmRegisterTaskDefinition
 	ConfirmTofuInit
 	ConfirmTofuApply
+	ConfirmTofuUnlock
 	ConfirmCostRefresh
 	ConfirmSQLWrites
 	ConfirmSQLCommit

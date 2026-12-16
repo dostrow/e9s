@@ -504,6 +504,7 @@ type mainWindow struct {
 	tofuPlanButton              *gtk.Button
 	tofuInitButton              *gtk.Button
 	tofuApplyButton             *gtk.Button
+	tofuUnlockButton            *gtk.Button
 	costForceRefreshButton      *gtk.Button
 	terminalDockButton          *gtk.ToggleButton
 	refreshPauseButton          *gtk.ToggleButton
@@ -1362,6 +1363,10 @@ func (w *mainWindow) buildLayout() gtk.Widgetter {
 	w.tofuApplyButton = gtk.NewButtonWithLabel("Apply plan…")
 	w.tofuApplyButton.AddCSSClass("destructive-action")
 	w.tofuApplyButton.ConnectClicked(w.confirmTofuApply)
+	w.tofuUnlockButton = gtk.NewButtonWithLabel("Force unlock…")
+	w.tofuUnlockButton.AddCSSClass("destructive-action")
+	w.tofuUnlockButton.SetTooltipText("Remove a stale state lock left by a crashed or killed run")
+	w.tofuUnlockButton.ConnectClicked(w.promptTofuForceUnlock)
 	w.costForceRefreshButton = gtk.NewButtonWithLabel("Force paid refresh…")
 	w.costForceRefreshButton.AddCSSClass("destructive-action")
 	w.costForceRefreshButton.SetTooltipText("Bypass the 24-hour in-memory cache; Cost Explorer API requests are billed per page")
@@ -1493,6 +1498,7 @@ func (w *mainWindow) buildLayout() gtk.Widgetter {
 	header.Append(w.tofuPlanButton)
 	header.Append(w.tofuInitButton)
 	header.Append(w.tofuApplyButton)
+	header.Append(w.tofuUnlockButton)
 	header.Append(w.costForceRefreshButton)
 	header.Append(w.scaleButton)
 	header.Append(w.stopTaskButton)
@@ -4489,6 +4495,8 @@ func (w *mainWindow) updateActionSensitivity() {
 	tofuCanApply := w.currentPage == pageTofuPlan && w.tofuPlan != nil && len(w.tofuPlan.Changes) > 0 && w.tofuPlanFile != "" && w.options.Tofu != nil
 	w.tofuApplyButton.SetVisible(w.currentPage == pageTofuPlan && w.tofuPlan != nil && len(w.tofuPlan.Changes) > 0)
 	w.tofuApplyButton.SetSensitive(tofuCanApply && !w.tofuActionPending && !w.showingEditor)
+	w.tofuUnlockButton.SetVisible(tofuCanPlan)
+	w.tofuUnlockButton.SetSensitive(tofuCanPlan && !w.tofuActionPending && !w.showingEditor)
 	ec2Page := w.currentPage == pageEC2Instances
 	ec2Ready := ec2Page && w.ec2Detail != nil && w.ec2Detail.InstanceID == w.selectedEC2Instance
 	ec2State := ""

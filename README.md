@@ -161,6 +161,7 @@ Manage infrastructure-as-code workspaces directly from e9s. Point at any directo
   - Changes sorted: deletes first, then replaces, updates, creates
 - **Apply** — explicitly confirms and applies the exact saved plan shown in the plan browser; direct TUI apply remains interactive
 - **Init** — confirms backend/provider/module effects before running `tofu init` with `i`
+- **Force Unlock** — break-glass removal of a stale state lock with `U` (GUI: **Force unlock…**); the lock ID is prefilled from the last lock error and the action is confirmed before running `tofu force-unlock`
 - **Save Workspaces** — bookmark directories for quick access with `W`
 - **Workspace Variables** — the GUI opens, creates, and saves `terraform.tfvars`
   in the theme-aware built-in editor, rejects stale on-disk overwrites, and
