@@ -208,3 +208,36 @@ func TestVariablesHonorCanceledContext(t *testing.T) {
 		t.Fatalf("ReadVariables canceled error = %v", err)
 	}
 }
+
+func TestForceUnlock(t *testing.T) {
+	t.Parallel()
+
+	var got []string
+	runner := &Runner{Dir: t.TempDir(), Binary: "tofu", runContextOverride: func(_ context.Context, args ...string) (string, error) {
+		got = args
+		return "unlocked", nil
+	}}
+	if _, err := runner.ForceUnlockContext(context.Background(), " abc-123 "); err != nil {
+		t.Fatalf("ForceUnlockContext: %v", err)
+	}
+	if strings.Join(got, " ") != "force-unlock -force abc-123" {
+		t.Fatalf("args = %v", got)
+	}
+	for _, bad := range []string{"", "-force", "a b"} {
+		if _, err := runner.ForceUnlockContext(context.Background(), bad); err == nil {
+			t.Fatalf("ForceUnlockContext(%q) accepted an invalid lock ID", bad)
+		}
+	}
+}
+
+func TestLockIDFromError(t *testing.T) {
+	t.Parallel()
+
+	message := "Error: Error acquiring the state lock\n\nLock Info:\n  ID:        9db590f1-b6fe-c5f2-2678-8804f089deba\n  Path:      bucket/key\n"
+	if id := LockIDFromError(message); id != "9db590f1-b6fe-c5f2-2678-8804f089deba" {
+		t.Fatalf("LockIDFromError = %q", id)
+	}
+	if id := LockIDFromError("plan failed: something else"); id != "" {
+		t.Fatalf("LockIDFromError = %q, want empty", id)
+	}
+}

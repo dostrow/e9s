@@ -367,6 +367,7 @@ func (a App) viewItems(state viewState) []paletteItem {
 			act("tofu.plan", kb.RunPlan, "Run plan (parsed view)").kw("terraform", "diff"),
 			act("tofu.apply", kb.RunApply, "Run apply (interactive)").danger().kw("terraform", "deploy"),
 			act("tofu.init", kb.RunInit, "Run init").kw("terraform"),
+			act("tofu.unlock", kb.Unlock, "Force unlock stale state lock").danger().kw("terraform", "lock"),
 			act("app.save", kb.Save, "Save workspace").kw("bookmark"),
 			act("app.filter", "/", "Filter resources"),
 		}
@@ -374,6 +375,7 @@ func (a App) viewItems(state viewState) []paletteItem {
 		return []paletteItem{
 			act("tofu.change-detail", "enter", "View change detail"),
 			act("tofu.apply", kb.RunApply, "Run apply (interactive)").danger().kw("terraform", "deploy"),
+			act("tofu.unlock", kb.Unlock, "Force unlock stale state lock").danger().kw("terraform", "lock"),
 			act("app.filter", "/", "Filter changes"),
 		}
 	case viewTofuPlanDetail, viewTofuStateDetail:

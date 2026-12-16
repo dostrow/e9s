@@ -212,6 +212,7 @@ type TofuService interface {
 	Apply(context.Context, string, string) (string, error)
 	InitCommand(string) (tofu.Command, error)
 	ApplyCommand(string, string) (tofu.Command, error)
+	ForceUnlock(context.Context, string, string) (string, error)
 	CleanupPlan(string)
 }
 

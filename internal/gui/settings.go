@@ -427,8 +427,8 @@ func (w *mainWindow) applyTerminalScrollback(lines int) {
 	if lines < 1 || lines > config.MaxTerminalScrollbackLines {
 		lines = config.DefaultTerminalScrollbackLines
 	}
-	if w.terminal != nil {
-		w.terminal.SetScrollbackLines(lines)
+	for _, session := range w.operationSessions {
+		session.terminal.SetScrollbackLines(lines)
 	}
 	for _, session := range w.terminalDockSessions {
 		session.terminal.SetScrollbackLines(lines)

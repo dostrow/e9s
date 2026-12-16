@@ -494,8 +494,8 @@ func (w *mainWindow) applyConfiguredFonts(cfg *config.Config) {
 	if cfg != nil {
 		font = strings.TrimSpace(cfg.GUI.Appearance.MonospaceFont)
 	}
-	if w.terminal != nil {
-		w.terminal.SetFont(font)
+	for _, session := range w.operationSessions {
+		session.terminal.SetFont(font)
 	}
 	for _, session := range w.terminalDockSessions {
 		session.terminal.SetFont(font)
@@ -521,8 +521,8 @@ func (w *mainWindow) applySemanticPalette(palette semanticPalette) {
 			tab.definitionEditor.ApplyPalette(palette)
 		}
 	}
-	if w.terminal != nil {
-		w.terminal.SetPalette(palette)
+	for _, session := range w.operationSessions {
+		session.terminal.SetPalette(palette)
 	}
 	for _, session := range w.terminalDockSessions {
 		session.terminal.SetPalette(palette)

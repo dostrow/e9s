@@ -102,6 +102,18 @@ func (s *Tofu) Apply(ctx context.Context, dir, planFile string) (string, error) 
 	return output, nil
 }
 
+func (s *Tofu) ForceUnlock(ctx context.Context, dir, lockID string) (string, error) {
+	runner, err := tofu.NewRunner(dir)
+	if err != nil {
+		return "", err
+	}
+	output, err := runner.ForceUnlockContext(ctx, lockID)
+	if err != nil {
+		return "", fmt.Errorf("force unlock state: %w", err)
+	}
+	return output, nil
+}
+
 func (s *Tofu) ApplyCommand(dir, planFile string) (tofu.Command, error) {
 	runner, err := tofu.NewRunner(dir)
 	if err != nil {

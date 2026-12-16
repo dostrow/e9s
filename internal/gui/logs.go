@@ -176,7 +176,7 @@ func (w *mainWindow) showLogFollow(source model.LogSource, title string) {
 
 func (w *mainWindow) showLogFollowFrom(source model.LogSource, title string, startTime int64) {
 	if w.showingTerminal {
-		w.closeTerminalNow(false)
+		w.hideOperationSession()
 	}
 	w.showingMetrics = false
 	w.showingLogs = true

@@ -439,8 +439,7 @@ type mainWindow struct {
 	modulePickerOpen           bool
 	runbookActions             []runbook.ConfiguredAction
 	pluginLoadError            error
-	pluginActionPending        bool
-	pluginTerminalGeneration   uint64
+	pluginSession              *operationSession
 	pluginActionButtons        []*gtk.Button
 	pluginRailContainer        *gtk.Box
 	alarmNavButtons            map[string]*gtk.ToggleButton
@@ -505,6 +504,7 @@ type mainWindow struct {
 	tofuPlanButton              *gtk.Button
 	tofuInitButton              *gtk.Button
 	tofuApplyButton             *gtk.Button
+	tofuUnlockButton            *gtk.Button
 	costForceRefreshButton      *gtk.Button
 	terminalDockButton          *gtk.ToggleButton
 	refreshPauseButton          *gtk.ToggleButton
@@ -713,12 +713,10 @@ type mainWindow struct {
 	costCurrentSavedView        string
 	costRequestPending          bool
 	costRequestGeneration       uint64
-	terminal                    *vteTerminal
-	terminalTitle               *gtk.Label
-	terminalTask                model.Task
-	terminalContainer           string
-	terminalCommand             string
-	terminalDescription         string
+	operationSessions           []*operationSession
+	activeOperation             *operationSession
+	operationSessionSeq         uint64
+	operationSessionsButton     *gtk.MenuButton
 	showingTerminal             bool
 	terminalDockContainer       *gtk.Box
 	terminalDockSplit           *gtk.Paned
@@ -771,8 +769,7 @@ type mainWindow struct {
 	windowActive                atomic.Bool
 	requestPending              bool
 	autoRefreshBlock            string
-	terminalOnClose             func()
-	tofuTerminalGeneration      uint64
+	tofuTerminalSession         *operationSession
 }
 
 type moduleRailSection struct {
@@ -1132,8 +1129,8 @@ func newMainWindow(ctx context.Context, app *gtk.Application, options Options) *
 		if w.options.Tofu != nil {
 			w.options.Tofu.CleanupPlan(w.tofuPlanFile)
 		}
-		if w.terminal != nil {
-			w.terminal.Stop()
+		for _, session := range w.operationSessions {
+			session.terminal.Stop()
 		}
 		for _, session := range w.terminalDockSessions {
 			session.terminal.Stop()
@@ -1366,12 +1363,17 @@ func (w *mainWindow) buildLayout() gtk.Widgetter {
 	w.tofuApplyButton = gtk.NewButtonWithLabel("Apply plan…")
 	w.tofuApplyButton.AddCSSClass("destructive-action")
 	w.tofuApplyButton.ConnectClicked(w.confirmTofuApply)
+	w.tofuUnlockButton = gtk.NewButtonWithLabel("Force unlock…")
+	w.tofuUnlockButton.AddCSSClass("destructive-action")
+	w.tofuUnlockButton.SetTooltipText("Remove a stale state lock left by a crashed or killed run")
+	w.tofuUnlockButton.ConnectClicked(w.promptTofuForceUnlock)
 	w.costForceRefreshButton = gtk.NewButtonWithLabel("Force paid refresh…")
 	w.costForceRefreshButton.AddCSSClass("destructive-action")
 	w.costForceRefreshButton.SetTooltipText("Bypass the 24-hour in-memory cache; Cost Explorer API requests are billed per page")
 	w.costForceRefreshButton.ConnectClicked(w.confirmForceCostRefresh)
 	w.terminalDockButton = gtk.NewToggleButtonWithLabel("Terminal")
 	w.terminalDockButton.SetTooltipText("Toggle the local terminal dock (Ctrl+` or F12)")
+	w.operationSessionsButton = w.buildOperationSessionsButton()
 	w.terminalDockButton.ConnectToggled(func() {
 		w.setTerminalDockVisible(w.terminalDockButton.Active())
 	})
@@ -1496,10 +1498,12 @@ func (w *mainWindow) buildLayout() gtk.Widgetter {
 	header.Append(w.tofuPlanButton)
 	header.Append(w.tofuInitButton)
 	header.Append(w.tofuApplyButton)
+	header.Append(w.tofuUnlockButton)
 	header.Append(w.costForceRefreshButton)
 	header.Append(w.scaleButton)
 	header.Append(w.stopTaskButton)
 	header.Append(w.deployButton)
+	header.Append(w.operationSessionsButton)
 	header.Append(w.terminalDockButton)
 	header.Append(w.refreshPauseButton)
 	header.Append(refresh)
@@ -2082,7 +2086,6 @@ func (w *mainWindow) buildLayout() gtk.Widgetter {
 	w.detailStack.AddNamed(w.buildTaskDefinitionEditor(), "editor")
 	w.detailStack.AddNamed(w.buildLambdaCodeEditor(), "lambda-editor")
 	w.detailStack.AddNamed(w.buildTofuVariablesEditor(), "tofu-variables-editor")
-	w.detailStack.AddNamed(w.buildTerminalPane(), "terminal")
 	w.detailStack.AddNamed(w.buildCostPane(), "cost")
 	w.detailStack.AddNamed(w.buildSQLWorkbenchPane(), "sql-workbench")
 	w.detailStack.SetVisibleChildName("detail")
@@ -2402,8 +2405,8 @@ func (w *mainWindow) terminalAcceptsKeyboardInput() bool {
 }
 
 func (w *mainWindow) focusedVTETerminal() *vteTerminal {
-	if w.showingTerminal && w.terminal != nil && w.terminal.HasFocus() {
-		return w.terminal
+	if w.activeOperation != nil && w.activeOperation.terminal.HasFocus() {
+		return w.activeOperation.terminal
 	}
 	for _, session := range w.terminalDockSessions {
 		if session != nil && session.terminal != nil && session.terminal.HasFocus() {
@@ -2664,7 +2667,8 @@ func (w *mainWindow) resetWorkspaceForBrowserChange() {
 	w.dynamoActionPending = false
 	w.sqsActionPending = false
 	w.route53ActionPending = false
-	w.tofuActionPending = false
+	// A background OpenTofu terminal keeps running across navigation.
+	w.tofuActionPending = w.tofuTerminalSession != nil
 	w.ec2ViewMode = ""
 	w.ec2ActionPending = false
 	w.ec2SecurityGroupDetail = nil
@@ -2679,11 +2683,7 @@ func (w *mainWindow) resetWorkspaceForBrowserChange() {
 	w.metricsFocusedTitle = ""
 	w.metricsRenderedSnapshot = nil
 	w.metricsChartSpecs = nil
-	if w.showingTerminal {
-		w.terminalOnClose = nil
-		w.tofuTerminalGeneration++
-		w.closeTerminalNow(false)
-	}
+	w.hideOperationSession()
 	w.discardTofuPlan()
 	w.showingEditor = false
 	w.editorDirty = false
@@ -3389,7 +3389,7 @@ func (w *mainWindow) goBack() {
 		return
 	}
 	if w.showingTerminal {
-		w.closeTerminal()
+		w.hideOperationSession()
 		return
 	}
 	if w.showingEditor {
@@ -4047,7 +4047,7 @@ func (w *mainWindow) setStatus(message string, isError bool) {
 
 func (w *mainWindow) updateActionSensitivity() {
 	for _, button := range w.pluginActionButtons {
-		button.SetSensitive(!w.pluginActionPending)
+		button.SetSensitive(w.pluginSession == nil)
 	}
 	costPage := w.currentPage == pageCostOverview || w.currentPage == pageCostBreakdown || w.currentPage == pageCostAnomalies || w.currentPage == pageCostResources || w.currentPage == pageCostSavedView
 	if w.costForceRefreshButton != nil {
@@ -4495,6 +4495,8 @@ func (w *mainWindow) updateActionSensitivity() {
 	tofuCanApply := w.currentPage == pageTofuPlan && w.tofuPlan != nil && len(w.tofuPlan.Changes) > 0 && w.tofuPlanFile != "" && w.options.Tofu != nil
 	w.tofuApplyButton.SetVisible(w.currentPage == pageTofuPlan && w.tofuPlan != nil && len(w.tofuPlan.Changes) > 0)
 	w.tofuApplyButton.SetSensitive(tofuCanApply && !w.tofuActionPending && !w.showingEditor)
+	w.tofuUnlockButton.SetVisible(tofuCanPlan)
+	w.tofuUnlockButton.SetSensitive(tofuCanPlan && !w.tofuActionPending && !w.showingEditor)
 	ec2Page := w.currentPage == pageEC2Instances
 	ec2Ready := ec2Page && w.ec2Detail != nil && w.ec2Detail.InstanceID == w.selectedEC2Instance
 	ec2State := ""

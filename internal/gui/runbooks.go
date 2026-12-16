@@ -146,7 +146,7 @@ func (w *mainWindow) showRunbookPicker(pluginName string, actions []runbook.Conf
 }
 
 func (w *mainWindow) promptRunbook(action runbook.ConfiguredAction) {
-	if w.pluginActionPending {
+	if w.pluginSession != nil {
 		w.setStatus("A plugin action is already running", false)
 		return
 	}
@@ -299,11 +299,7 @@ func (w *mainWindow) startRunbook(invocation runbook.Invocation) {
 		w.setStatus("Plugin action requires embedded terminal support", true)
 		return
 	}
-	if w.terminal == nil || w.pluginActionPending {
-		return
-	}
-	if w.terminal.Running() {
-		w.setStatus("The operation terminal is already in use", true)
+	if w.pluginSession != nil {
 		return
 	}
 	configuredShell := ""
@@ -315,40 +311,39 @@ func (w *mainWindow) startRunbook(invocation runbook.Invocation) {
 		w.setStatus(err.Error(), true)
 		return
 	}
-	if err := w.terminal.SpawnWithEnvironment(executable, args, invocation.WorkingDirectory, invocation.Environment); err != nil {
-		w.setStatus(err.Error(), true)
+	session := w.startOperationSession("Plugin action "+invocation.Title, invocation.Title+" — "+invocation.WorkingDirectory,
+		func(terminal *vteTerminal) error {
+			return terminal.SpawnWithEnvironment(executable, args, invocation.WorkingDirectory, invocation.Environment)
+		})
+	if session == nil {
 		return
 	}
-	w.pluginTerminalGeneration++
-	generation := w.pluginTerminalGeneration
-	w.pluginActionPending = true
+	w.pluginSession = session
 	w.updateActionSensitivity()
-	w.showingLogs = false
-	w.showingMetrics = false
-	w.showingTerminal = true
-	w.terminalDescription = "Plugin action " + invocation.Title
-	w.terminalTitle.SetLabel(invocation.Title + " — " + invocation.WorkingDirectory)
-	w.terminalOnClose = func() {
-		w.pluginActionPending = false
-		w.updateActionSensitivity()
+	session.onClose = func() {
+		if w.pluginSession == session {
+			w.pluginSession = nil
+			w.updateActionSensitivity()
+		}
 	}
-	w.detailStack.SetVisibleChildName("terminal")
 	w.setStatus("Running plugin action "+invocation.Title+"…", false)
 	glib.TimeoutAdd(200, func() bool {
-		if generation != w.pluginTerminalGeneration || !w.showingTerminal {
+		if session.closed {
 			return false
 		}
-		if w.terminal.Running() {
+		if session.terminal.Running() {
 			return true
 		}
-		status := w.terminal.ExitStatus()
-		w.pluginActionPending = false
-		w.updateActionSensitivity()
+		status := session.terminal.ExitStatus()
+		if w.pluginSession == session {
+			w.pluginSession = nil
+			w.updateActionSensitivity()
+		}
 		if status == 0 {
-			w.terminalTitle.SetLabel(invocation.Title + " completed")
+			session.title.SetLabel(invocation.Title + " completed")
 			w.setStatus("Plugin action "+invocation.Title+" completed", false)
 		} else {
-			w.terminalTitle.SetLabel(invocation.Title + " failed")
+			session.title.SetLabel(invocation.Title + " failed")
 			w.setStatus(fmt.Sprintf("Plugin action %s failed (status %d)", invocation.Title, status), true)
 		}
 		return false

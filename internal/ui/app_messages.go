@@ -314,6 +314,7 @@ type tofuPlanLoadedMsg struct {
 }
 type tofuApplyDoneMsg struct{ message string }
 type tofuInitDoneMsg struct{ message string }
+type tofuUnlockDoneMsg struct{ message string }
 
 // --- RDS Messages ---
 

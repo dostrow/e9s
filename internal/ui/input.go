@@ -47,6 +47,7 @@ const (
 	InputLogSearchGroupsSave
 	InputTofuDir
 	InputTofuSaveName
+	InputTofuUnlockID
 	InputSQLPassword
 	InputSQLExport
 	InputSQLReport

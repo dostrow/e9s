@@ -217,13 +217,7 @@ func (w *mainWindow) spawnTerminalDockSession(workingDirectory string) (*termina
 	if err != nil {
 		return nil, err
 	}
-	terminal := newVTETerminal()
-	terminal.SetScrollbackLines(w.configuredTerminalScrollbackLines())
-	terminal.SetFontScale(float64(w.terminalZoom) / 100)
-	if w.options.Config != nil {
-		terminal.SetFont(strings.TrimSpace(w.options.Config.GUI.Appearance.MonospaceFont))
-	}
-	terminal.SetPalette(w.currentSemanticPalette(w.window.StyleContext()))
+	terminal := w.newStyledTerminal(w.terminalZoom)
 	if err := terminal.SpawnInDirectory(shell, nil, workingDirectory); err != nil {
 		return nil, fmt.Errorf("start local terminal: %w", err)
 	}
